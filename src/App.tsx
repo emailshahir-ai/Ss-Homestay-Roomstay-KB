@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
   Copy,
+  Download,
   ExternalLink,
   Globe,
   MapPin,
+  Maximize2,
   Phone,
   Printer,
   Star,
@@ -29,6 +31,7 @@ import { Lightbox, LightboxImage } from './components/Lightbox';
 import { SafeImage } from './components/SafeImage';
 import { WhatsAppBookingForm } from './components/WhatsAppBookingForm';
 import { GuestReceiptGenerator } from './components/GuestReceiptGenerator';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import {
   FinancialRecord,
   SheetMeta,
@@ -37,6 +40,7 @@ import {
 } from './utils/sheetParser';
 import { getActiveScriptUrl } from './utils/sheetApi';
 import { formatDisplayPhone } from './utils/whatsapp';
+import posterSsHomestay from './assets/images/poster_ss_homestay_1796648308946.jpg';
 
 interface FeedbackEntry {
   id: string;
@@ -254,8 +258,9 @@ export function App() {
             ))}
           </nav>
 
-          {/* Zone 3: Website Globe icon + primary action */}
+          {/* Zone 3: Install App + Website Globe icon + primary action */}
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton />
             <a
               href={CONTACT_INFO.websiteUrl}
               target="_blank"
@@ -370,9 +375,77 @@ export function App() {
           })}
         </div>
 
-        {/* TAB 1: UTAMA (Kalendar + Borang WhatsApp Tempahan + Penilaian) */}
+        {/* TAB 1: UTAMA (Poster Promosi + Kalendar + Borang WhatsApp Tempahan + Penilaian) */}
         {activeTab === 'utama' && (
           <div className="space-y-8">
+            {/* Poster Promosi Rasmi di bawah menu */}
+            <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs no-print">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-100 px-4 sm:px-6 py-3.5">
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold tracking-tight text-slate-900">
+                    Pakej &amp; Kemudahan SS Homestay &amp; Roomstay
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Klik poster untuk besarkan atau muat turun untuk dikongsi di WhatsApp.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLightbox(
+                        [
+                          {
+                            src: posterSsHomestay,
+                            alt: 'Poster Promosi SS Homestay & Roomstay — Kampung Padang Enggang, Kota Bharu, Kelantan',
+                          },
+                        ],
+                        0
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap"
+                  >
+                    <Maximize2 className="h-3.5 w-3.5" />
+                    <span>Besarkan</span>
+                  </button>
+                  <a
+                    href={posterSsHomestay}
+                    download="Poster-SS-Homestay-Roomstay.jpg"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Muat Turun</span>
+                  </a>
+                </div>
+              </div>
+
+              <div className="bg-slate-50/70 p-3 sm:p-6">
+                <button
+                  type="button"
+                  onClick={() =>
+                    openLightbox(
+                      [
+                        {
+                          src: posterSsHomestay,
+                          alt: 'Poster Promosi SS Homestay & Roomstay — Kampung Padang Enggang, Kota Bharu, Kelantan',
+                        },
+                      ],
+                      0
+                    )
+                  }
+                  className="group mx-auto block w-full max-w-2xl overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-md transition-transform duration-200 hover:scale-[1.005] focus-visible:outline-2 focus-visible:outline-emerald-600"
+                  aria-label="Lihat poster promosi SS Homestay & Roomstay secara penuh"
+                >
+                  <img
+                    src={posterSsHomestay}
+                    alt="Poster Promosi SS Homestay & Roomstay — Kampung Padang Enggang, Kota Bharu, Kelantan"
+                    referrerPolicy="no-referrer"
+                    className="block w-full h-auto object-contain"
+                  />
+                </button>
+              </div>
+            </section>
+
             <BookingCalendar
               bookings={bookings}
               loading={loadingCalendar}
@@ -720,17 +793,15 @@ export function App() {
                       isLandscape
                         ? 'md:col-span-2'
                         : isSoloPortrait
-                          ? 'md:col-span-2 mx-auto w-full max-w-[360px]'
-                          : ''
+                          ? 'md:col-span-2 mx-auto w-full max-w-[420px]'
+                          : 'mx-auto w-full max-w-[420px]'
                     }`}
                   >
                     <div
                       className={
                         isLandscape
                           ? 'aspect-video w-full bg-slate-900'
-                          : isSoloPortrait
-                            ? 'aspect-9/16 w-full bg-slate-900'
-                            : 'aspect-9/16 max-h-[520px] w-full bg-slate-900'
+                          : 'aspect-9/16 w-full bg-slate-900'
                       }
                     >
                       <iframe

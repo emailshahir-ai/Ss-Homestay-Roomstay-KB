@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const DEFAULT_PUBLIC_ORIGIN = 'https://ss-homestay-roomstay-kb.ai.studio';
-const OG_IMAGE_PATH = '/ss-homestay-logo-v5.jpg';
+const OG_IMAGE_PATH = '/ss-homestay-logo-v5.jpg?v=6';
 
 function sanitizeHost(rawHost: string): string {
   return rawHost.replace(/[^a-zA-Z0-9.:-]/g, '');
@@ -93,11 +93,19 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     const indexHtmlPath = path.join(distDir, 'index.html');
 
-    // Serve static assets (logo, favicon, manifest, JS/CSS bundles) directly without auth
+    // Serve static assets (logo, favicon, manifest, SW, JS/CSS bundles) directly without auth
     app.use(
       express.static(distDir, {
         index: false,
         maxAge: '1d',
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('manifest.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
       })
     );
 

@@ -328,7 +328,7 @@ export const YOUTUBE_VIDEOS: YouTubeVideo[] = [
     title: 'Video Paparan SS Homestay & Roomstay',
     embedUrl: 'https://www.youtube.com/embed/pwRoDzCOay8',
     watchUrl: 'https://www.youtube.com/watch?v=pwRoDzCOay8',
-    orientation: 'landscape',
+    orientation: 'portrait',
   },
   {
     id: '_itH2ikrpIY',

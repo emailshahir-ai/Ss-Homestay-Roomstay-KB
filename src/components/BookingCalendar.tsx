@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   Calendar as CalendarIcon,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Maximize2,
@@ -200,8 +201,10 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
       <div className="mt-3.5 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-xs sm:text-sm text-slate-600 px-1 sm:px-0">
         <span className="font-semibold text-slate-700">Petunjuk:</span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-3 w-3 rounded-xs border border-slate-300 bg-white" />
-          Kosong
+          <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" strokeWidth={2.25} />
+          <span className="rounded-full bg-lime-200/90 px-2 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-green-950">
+            KOSONG
+          </span>
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-xs bg-rose-600" />
@@ -305,9 +308,24 @@ export const BookingCalendar: React.FC<BookingCalendarProps> = ({
                 </div>
 
                 {!isBooked && (
-                  <span className="mt-auto pt-2 text-[10px] sm:text-[11px] font-medium text-emerald-700/80 leading-none">
-                    Kosong
-                  </span>
+                  <div className="my-auto flex w-full flex-col items-center justify-center gap-1 pt-1.5 sm:gap-1.5 sm:pt-2">
+                    <CheckCircle2
+                      className={`${
+                        mobileWideMode ? 'h-7 w-7' : 'h-5 w-5'
+                      } sm:h-8 sm:w-8 text-green-600 shrink-0`}
+                      strokeWidth={2.25}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`inline-flex max-w-full items-center justify-center rounded-full bg-lime-200/90 font-extrabold uppercase leading-none text-green-950 ${
+                        mobileWideMode
+                          ? 'px-2.5 py-1 text-[10px] tracking-wide'
+                          : 'px-1 py-0.5 text-[8px] tracking-tight'
+                      } sm:px-2.5 sm:py-1 sm:text-[10px] sm:tracking-wider`}
+                    >
+                      KOSONG
+                    </span>
+                  </div>
                 )}
 
                 {isBooked && (

@@ -10,17 +10,21 @@ import {
   Lock,
   LogOut,
   MessageCircle,
+  Pencil,
   Phone,
   Receipt,
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
+  Users,
 } from 'lucide-react';
 import { CONTACT_INFO } from '../data/homestayData';
 import { FinancialRecord, SheetMeta, SheetRowRecord, formatRM } from '../utils/sheetParser';
 import { BookingRecord } from './BookingCalendar';
 import { FinancialAnalytics } from './FinancialAnalytics';
 import { AdminBookingForm } from './AdminBookingForm';
+import { AdminBookingList } from './AdminBookingList';
 import { AdminSheetManager } from './AdminSheetManager';
 import { GuestReceiptGenerator } from './GuestReceiptGenerator';
 import { DeleteSheetRowModal, EditSheetRowModal } from './SheetRowModals';
@@ -46,7 +50,7 @@ interface AdminPanelProps {
   onShowToast?: (message: string) => void;
 }
 
-type AdminSubTab = 'tempahan' | 'data' | 'resit' | 'kewangan' | 'whatsapp' | 'pengurusan';
+type AdminSubTab = 'senarai' | 'tempahan' | 'data' | 'resit' | 'kewangan' | 'whatsapp' | 'pengurusan';
 
 function formatIsoDisplay(iso: string): string {
   const parts = iso.split('-');
@@ -69,7 +73,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [subTab, setSubTab] = useState<AdminSubTab>('tempahan');
+  const [subTab, setSubTab] = useState<AdminSubTab>('senarai');
 
   // Shared Edit / Delete Google Sheet row modals state
   const [editingRow, setEditingRow] = useState<SheetRowRecord | null>(null);
@@ -84,6 +88,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Guest booking search in WhatsApp tab
   const [guestSearch, setGuestSearch] = useState('');
+
+  const findSheetRowForBooking = (b: BookingRecord): SheetRowRecord | undefined => {
+    if (b.rowNumber !== undefined) {
+      const byRow = sheetRows.find((r) => r.rowNumber === b.rowNumber);
+      if (byRow) return byRow;
+    }
+    return sheetRows.find(
+      (r) =>
+        r.nama.trim().toLowerCase() === b.nama.trim().toLowerCase() &&
+        r.tarikhMasukIso === b.masuk &&
+        r.tarikhKeluarIso === b.keluar
+    );
+  };
 
   const handleOpenEditByRowNumber = (rowNumber: number) => {
     const found = sheetRows.find((r) => r.rowNumber === rowNumber);
@@ -247,6 +264,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="flex flex-wrap items-center gap-1 rounded-lg bg-white border border-slate-200 p-1">
             <button
               type="button"
+              onClick={() => setSubTab('senarai')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'senarai'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>Senarai Tempahan</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setSubTab('tempahan')}
               className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 subTab === 'tempahan'
@@ -330,7 +359,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
 
-      {/* Sub-tab 0: Admin Booking Form */}
+      {/* Sub-tab 0: Senarai Tempahan Tetamu (Edit & Padam) */}
+      {subTab === 'senarai' && (
+        <AdminBookingList
+          sheetRows={sheetRows}
+          sheetMeta={sheetMeta}
+          loading={loadingData}
+          error={dataError}
+          onEditRow={(row) => setEditingRow(row)}
+          onDeleteRow={(row) => setDeletingRow(row)}
+          onCreateReceipt={(row) => {
+            setReceiptPrefillRow(row);
+            setSubTab('resit');
+          }}
+          onGoToCreateBooking={() => setSubTab('tempahan')}
+          onRefresh={onRefreshCalendar}
+        />
+      )}
+
+      {/* Sub-tab 1: Admin Booking Form */}
       {subTab === 'tempahan' && (
         <AdminBookingForm
           bookings={bookings}
@@ -488,12 +535,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       <th className="py-3 px-3 whitespace-nowrap">Unit</th>
                       <th className="py-3 px-3 whitespace-nowrap">Tarikh Menginap</th>
                       <th className="py-3 px-3 text-right whitespace-nowrap">Jumlah (RM)</th>
-                      <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">WhatsApp</th>
+                      <th className="py-3 pl-3 pr-5 text-right whitespace-nowrap">Tindakan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {sortedBookings.map((b, idx) => {
                       const validPhone = normalizeMalaysiaPhone(b.noTelefon);
+                      const matchedRow = findSheetRowForBooking(b);
                       const waHref = validPhone
                         ? buildWhatsAppUrl(
                             validPhone,
@@ -531,19 +579,43 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             {b.jumlah && b.jumlah > 0 ? formatRM(b.jumlah) : '—'}
                           </td>
                           <td className="py-3 pl-3 pr-5 text-right whitespace-nowrap">
-                            {waHref ? (
-                              <a
-                                href={waHref}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
-                              >
-                                <MessageCircle className="h-3.5 w-3.5" />
-                                <span>Hantar WhatsApp</span>
-                              </a>
-                            ) : (
-                              <span className="text-xs text-slate-400">Tiada no. sah</span>
-                            )}
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {waHref ? (
+                                <a
+                                  href={waHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                  <span>WhatsApp</span>
+                                </a>
+                              ) : (
+                                <span className="text-xs text-slate-400 mr-1">Tiada no. sah</span>
+                              )}
+                              {matchedRow && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingRow(matchedRow)}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors"
+                                    title={`Edit tempahan ${b.nama}`}
+                                    aria-label={`Edit tempahan ${b.nama}`}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingRow(matchedRow)}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 transition-colors"
+                                    title={`Padam tempahan ${b.nama}`}
+                                    aria-label={`Padam tempahan ${b.nama}`}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -601,7 +673,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           <div className="rounded-xl border border-purple-200 bg-purple-50/50 p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-4">
               <img
-                src="/ss-homestay-logo-v5.jpg"
+                src="/ss-homestay-logo-v5.jpg?v=6"
                 alt="Ikon Segi Empat Sama SS Homestay & Roomstay (512x512)"
                 className="h-16 w-16 rounded-xl border border-slate-200 bg-white object-contain p-1 shrink-0"
               />
