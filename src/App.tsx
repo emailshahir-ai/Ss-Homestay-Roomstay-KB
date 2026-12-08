@@ -40,7 +40,7 @@ import {
 } from './utils/sheetParser';
 import { getActiveScriptUrl } from './utils/sheetApi';
 import { formatDisplayPhone } from './utils/whatsapp';
-import posterSsHomestay from './assets/images/poster_ss_homestay_1796648308946.jpg';
+import posterSsHomestay from './assets/images/poster_utama_ss_homestay_1796704676753.jpg';
 
 interface FeedbackEntry {
   id: string;
