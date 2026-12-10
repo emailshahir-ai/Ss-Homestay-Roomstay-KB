@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Code2,
   Copy,
   Database,
@@ -16,7 +17,12 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
-import { SheetMeta, SheetRowRecord, formatRM } from '../utils/sheetParser';
+import {
+  SheetMeta,
+  SheetRowRecord,
+  formatRM,
+  stripPendingBookingMarker,
+} from '../utils/sheetParser';
 import {
   GOOGLE_APPS_SCRIPT_V10_CODE,
   getActiveScriptUrl,
@@ -33,6 +39,7 @@ interface AdminSheetManagerProps {
   error: string | null;
   forceShowScriptGuide: boolean;
   onDismissScriptGuideForce: () => void;
+  onConfirmRow?: (row: SheetRowRecord) => void;
   onEditRow: (row: SheetRowRecord) => void;
   onDeleteRow: (row: SheetRowRecord) => void;
   onCreateReceipt?: (row: SheetRowRecord) => void;
@@ -48,6 +55,7 @@ export const AdminSheetManager: React.FC<AdminSheetManagerProps> = ({
   error,
   forceShowScriptGuide,
   onDismissScriptGuideForce,
+  onConfirmRow,
   onEditRow,
   onDeleteRow,
   onCreateReceipt,
@@ -454,11 +462,21 @@ export const AdminSheetManager: React.FC<AdminSheetManagerProps> = ({
                       </td>
 
                       <td className="py-3 px-3 align-top min-w-[200px]">
-                        <p className="font-semibold text-slate-900 leading-snug">
-                          {row.nama || row.perkara || '(Tiada tajuk)'}
-                        </p>
-                        {row.nama && row.perkara && (
-                          <p className="mt-0.5 text-xs text-slate-600">{row.perkara}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="font-semibold text-slate-900 leading-snug">
+                            {row.nama || stripPendingBookingMarker(row.perkara) || '(Tiada tajuk)'}
+                          </p>
+                          {row.statusPengesahan === 'menunggu' && (
+                            <span className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                              <Clock className="h-2.5 w-2.5" />
+                              <span>Menunggu Pengesahan</span>
+                            </span>
+                          )}
+                        </div>
+                        {row.nama && stripPendingBookingMarker(row.perkara) && (
+                          <p className="mt-0.5 text-xs text-slate-600">
+                            {stripPendingBookingMarker(row.perkara)}
+                          </p>
                         )}
                         <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500">
                           {row.noTelefon && (
@@ -499,6 +517,17 @@ export const AdminSheetManager: React.FC<AdminSheetManagerProps> = ({
 
                       <td className="py-3 pl-3 pr-4 sm:pr-5 align-top text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {onConfirmRow && row.statusPengesahan === 'menunggu' && (
+                            <button
+                              type="button"
+                              onClick={() => onConfirmRow(row)}
+                              className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 transition-colors"
+                              title={`Sahkan tempahan ${row.nama} & masuk kalendar`}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Sahkan</span>
+                            </button>
+                          )}
                           {onCreateReceipt && row.nama && (
                             <button
                               type="button"

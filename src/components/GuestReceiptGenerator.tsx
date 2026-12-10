@@ -10,10 +10,9 @@ import {
   RefreshCw,
   RotateCcw,
 } from 'lucide-react';
-import { CONTACT_INFO } from '../data/homestayData';
 import { SheetRowRecord, formatRM } from '../utils/sheetParser';
 import {
-  RECEIPT_LOGO_PATH,
+  RECEIPT_HEADER_IMAGE_PATH,
   RECEIPT_SIGNATORY_NAME,
   RECEIPT_SIGNATORY_ROLE,
   calculateNights,
@@ -665,23 +664,13 @@ const ReceiptPreviewSheet: React.FC<ReceiptPreviewSheetProps> = ({
       }`}
     >
       <div className="p-5 sm:p-7 space-y-5">
-        {/* Colored Top Header Box (Petak Berwarna Ungu Rasmi) */}
-        <div className="rounded-xl border border-purple-900 bg-purple-800 px-5 py-5 text-center text-white shadow-xs">
-          <div className="mx-auto mb-3 inline-flex items-center justify-center rounded-xl border border-purple-200 bg-white px-3 py-2 shadow-xs">
-            <img
-              src={RECEIPT_LOGO_PATH}
-              alt="Logo Ss Homestay & Roomstay"
-              className="h-16 w-auto object-contain"
-            />
-          </div>
-          <h4 className="font-display text-base sm:text-lg font-extrabold tracking-tight text-white">
-            SS HOMESTAY &amp; ROOMSTAY
-          </h4>
-          <p className="mt-1 text-[11px] sm:text-xs text-purple-100">{CONTACT_INFO.address}</p>
-          <p className="text-[11px] sm:text-xs text-purple-200 font-mono-num">
-            Tel: {CONTACT_INFO.phoneDisplay} / 016-986 3776 · Kota Bharu, Kelantan
-          </p>
-          <div className="mx-auto mt-3.5 h-1 w-3/4 rounded-full bg-purple-500/80" />
+        {/* Official A4 Receipt Header Banner */}
+        <div className="overflow-hidden rounded-md bg-white">
+          <img
+            src={RECEIPT_HEADER_IMAGE_PATH}
+            alt="Header Rasmi SS Homestay & Roomstay — Resit Rasmi"
+            className="block w-full h-auto"
+          />
         </div>
 
         {/* Document Title */}

@@ -7,6 +7,7 @@ import {
   Database,
   Download,
   ExternalLink,
+  FileText,
   Lock,
   LogOut,
   MessageCircle,
@@ -27,7 +28,8 @@ import { AdminBookingForm } from './AdminBookingForm';
 import { AdminBookingList } from './AdminBookingList';
 import { AdminSheetManager } from './AdminSheetManager';
 import { GuestReceiptGenerator } from './GuestReceiptGenerator';
-import { DeleteSheetRowModal, EditSheetRowModal } from './SheetRowModals';
+import { QuotationGenerator } from './QuotationGenerator';
+import { ConfirmBookingModal, DeleteSheetRowModal, EditSheetRowModal } from './SheetRowModals';
 import { WhatsAppBookingForm } from './WhatsAppBookingForm';
 import { WhatsAppShareCard } from './WhatsAppShareCard';
 import {
@@ -50,7 +52,15 @@ interface AdminPanelProps {
   onShowToast?: (message: string) => void;
 }
 
-type AdminSubTab = 'senarai' | 'tempahan' | 'data' | 'resit' | 'kewangan' | 'whatsapp' | 'pengurusan';
+type AdminSubTab =
+  | 'senarai'
+  | 'tempahan'
+  | 'data'
+  | 'resit'
+  | 'sebutharga'
+  | 'kewangan'
+  | 'whatsapp'
+  | 'pengurusan';
 
 function formatIsoDisplay(iso: string): string {
   const parts = iso.split('-');
@@ -75,11 +85,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [subTab, setSubTab] = useState<AdminSubTab>('senarai');
 
-  // Shared Edit / Delete Google Sheet row modals state
+  // Shared Confirm / Edit / Delete Google Sheet row modals state
+  const [confirmingRow, setConfirmingRow] = useState<SheetRowRecord | null>(null);
   const [editingRow, setEditingRow] = useState<SheetRowRecord | null>(null);
   const [deletingRow, setDeletingRow] = useState<SheetRowRecord | null>(null);
   const [receiptPrefillRow, setReceiptPrefillRow] = useState<SheetRowRecord | null>(null);
+  const [quotationPrefillRow, setQuotationPrefillRow] = useState<SheetRowRecord | null>(null);
   const [forceShowScriptGuide, setForceShowScriptGuide] = useState(false);
+
+  const pendingBookingsCount = useMemo(
+    () => sheetRows.filter((r) => r.statusPengesahan === 'menunggu').length,
+    [sheetRows]
+  );
 
   // Owner saved WhatsApp phone editor
   const [phoneInput, setPhoneInput] = useState<string>(() => formatDisplayPhone(savedOwnerPhone) || CONTACT_INFO.phoneDisplay);
@@ -273,6 +290,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             >
               <Users className="h-3.5 w-3.5" />
               <span>Senarai Tempahan</span>
+              {pendingBookingsCount > 0 && (
+                <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-sm bg-amber-500 px-1 font-mono-num text-[10px] font-bold text-white">
+                  {pendingBookingsCount}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -309,6 +331,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             >
               <Receipt className="h-3.5 w-3.5" />
               <span>Resit Penghuni</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('sebutharga')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                subTab === 'sebutharga'
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>Sebut Harga</span>
             </button>
             <button
               type="button"
@@ -359,18 +393,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </div>
 
-      {/* Sub-tab 0: Senarai Tempahan Tetamu (Edit & Padam) */}
+      {/* Sub-tab 0: Senarai Tempahan Tetamu (Pengesahan, Edit & Padam) */}
       {subTab === 'senarai' && (
         <AdminBookingList
+          bookings={bookings}
           sheetRows={sheetRows}
           sheetMeta={sheetMeta}
           loading={loadingData}
           error={dataError}
+          onConfirmRow={(row) => setConfirmingRow(row)}
           onEditRow={(row) => setEditingRow(row)}
           onDeleteRow={(row) => setDeletingRow(row)}
           onCreateReceipt={(row) => {
             setReceiptPrefillRow(row);
             setSubTab('resit');
+          }}
+          onCreateQuotation={(row) => {
+            setQuotationPrefillRow(row);
+            setSubTab('sebutharga');
           }}
           onGoToCreateBooking={() => setSubTab('tempahan')}
           onRefresh={onRefreshCalendar}
@@ -383,6 +423,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           bookings={bookings}
           sheetMeta={sheetMeta}
           onRefresh={onRefreshCalendar}
+          onGoToBookingList={() => setSubTab('senarai')}
         />
       )}
 
@@ -395,6 +436,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           error={dataError}
           forceShowScriptGuide={forceShowScriptGuide}
           onDismissScriptGuideForce={() => setForceShowScriptGuide(false)}
+          onConfirmRow={(row) => setConfirmingRow(row)}
           onEditRow={(row) => setEditingRow(row)}
           onDeleteRow={(row) => setDeletingRow(row)}
           onCreateReceipt={(row) => {
@@ -411,6 +453,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           sheetRows={sheetRows}
           initialRow={receiptPrefillRow}
           onClearInitialRow={() => setReceiptPrefillRow(null)}
+        />
+      )}
+
+      {/* Sub-tab 3: Borang PDF Sebut Harga Rasmi */}
+      {subTab === 'sebutharga' && (
+        <QuotationGenerator
+          sheetRows={sheetRows}
+          initialRow={quotationPrefillRow}
+          onClearInitialRow={() => setQuotationPrefillRow(null)}
         />
       )}
 
@@ -483,8 +534,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             )}
           </section>
 
-          {/* Admin-only WhatsApp Booking Form */}
-          <WhatsAppBookingForm savedOwnerPhone={savedOwnerPhone} bookings={bookings} />
+          {/* Admin WhatsApp Booking Form (also records into pending confirmation queue) */}
+          <WhatsAppBookingForm
+            savedOwnerPhone={savedOwnerPhone}
+            bookings={bookings}
+            sheetTab={sheetMeta?.tab}
+            enablePendingQueue
+            onBookingSubmitted={onRefreshCalendar}
+          />
 
           {/* Guest Bookings List with Direct WhatsApp to Saved Phone Numbers */}
           <section className="rounded-xl border border-slate-200 bg-white">
@@ -738,6 +795,19 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Shared Confirm Pending Booking Modal */}
+      {confirmingRow && (
+        <ConfirmBookingModal
+          row={confirmingRow}
+          bookings={bookings}
+          sheetMeta={sheetMeta}
+          onClose={() => setConfirmingRow(null)}
+          onSuccess={(msg) => onShowToast?.(msg)}
+          onRefresh={onRefreshCalendar}
+          onScriptUpgradeNeeded={handleScriptUpgradeNeeded}
+        />
       )}
 
       {/* Shared Edit Google Sheet Row Modal */}

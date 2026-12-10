@@ -37,6 +37,22 @@ export interface SheetRowRecord {
   perkara: string;
   wangKeluar: number;
   kategori: 'tempahan' | 'kewangan' | 'lain';
+  statusPengesahan: 'disahkan' | 'menunggu';
+}
+
+export const PENDING_BOOKING_MARKER = '[MENUNGGU PENGESAHAN]';
+
+export function isPendingBookingPerkara(perkara: string): boolean {
+  return /\[MENUNGGU PENGESAHAN\]/i.test(perkara);
+}
+
+export function stripPendingBookingMarker(perkara: string): string {
+  return perkara.replace(/\[MENUNGGU PENGESAHAN\]\s*/gi, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+export function formatPendingPerkara(note: string): string {
+  const cleaned = stripPendingBookingMarker(note);
+  return cleaned ? `${PENDING_BOOKING_MARKER} ${cleaned}` : PENDING_BOOKING_MARKER;
 }
 
 export interface SheetMeta {
@@ -312,6 +328,8 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
           wangKeluar > 0
       );
 
+      const isPending = isPendingBookingPerkara(perkaraRaw);
+
       if (hasAnyContent) {
         const kategori: SheetRowRecord['kategori'] =
           nama && parsedMasuk
@@ -338,11 +356,12 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
           perkara: perkaraRaw,
           wangKeluar,
           kategori,
+          statusPengesahan: isPending ? 'menunggu' : 'disahkan',
         });
       }
 
-      // Add to Booking Calendar only if it's a valid stay (has guest name & check-in date)
-      if (nama && parsedMasuk) {
+      // Add to Booking Calendar ONLY if confirmed by Admin (not waiting for confirmation)
+      if (nama && parsedMasuk && !isPending) {
         bookings.push({
           rowNumber,
           nama,
@@ -354,8 +373,8 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
         });
       }
 
-      // Add to Financial Records if there is Wang Masuk (JUMLAH) or Wang Keluar (WANG KELUAR) or explicit Perkara
-      if (wangMasuk > 0 || wangKeluar > 0) {
+      // Add to Financial Records only for confirmed entries with Wang Masuk or Wang Keluar
+      if ((wangMasuk > 0 || wangKeluar > 0) && !isPending) {
         const effectiveDate = parsedMasuk || parsedTimestamp;
         const tarikhIso = effectiveDate ? effectiveDate.iso : '';
         const tarikhDisplay = effectiveDate ? effectiveDate.display : '-';
@@ -455,6 +474,7 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
       const wangMasuk = parseRinggit(rec.jumlah ?? rec.JUMLAH ?? rec.wang_masuk);
       const wangKeluar = parseRinggit(rec.wang_keluar ?? rec['WANG KELUAR'] ?? rec.keluar_rm);
       const perkaraRaw = cleanText(rec.perkara ?? rec.PERKARA);
+      const isPending = isPendingBookingPerkara(perkaraRaw);
 
       sheetRows.push({
         id: `sheet-row-${rowNumber}`,
@@ -479,9 +499,10 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
             : wangMasuk > 0 || wangKeluar > 0
             ? 'kewangan'
             : 'lain',
+        statusPengesahan: isPending ? 'menunggu' : 'disahkan',
       });
 
-      if (nama && parsedMasuk) {
+      if (nama && parsedMasuk && !isPending) {
         bookings.push({
           rowNumber,
           nama,
@@ -493,7 +514,7 @@ export function parseSheetResponse(payload: unknown): ParsedSheetData {
         });
       }
 
-      if (wangMasuk > 0 || wangKeluar > 0) {
+      if ((wangMasuk > 0 || wangKeluar > 0) && !isPending) {
         rawFinancials.push({
           id: `row-${rowNumber}`,
           rowNumber,

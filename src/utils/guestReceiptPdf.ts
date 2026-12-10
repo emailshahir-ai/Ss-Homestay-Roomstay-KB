@@ -15,7 +15,9 @@ export interface GuestReceiptData {
   signatureDataUrl?: string | null;
 }
 
-export const RECEIPT_LOGO_PATH = '/assets/aistudio/LOGO_HSNRS_1c8aab89.jpg';
+export const RECEIPT_HEADER_IMAGE_PATH =
+  '/assets/aistudio/watermarked_img_5407120053225047025_292e1213.webp';
+export const RECEIPT_LOGO_PATH = RECEIPT_HEADER_IMAGE_PATH;
 export const RECEIPT_SIGNATORY_NAME = 'Ahmad Shahir bin Muhammad Hasan';
 export const RECEIPT_SIGNATORY_ROLE = 'Pengurus Ss Homestay';
 
@@ -50,27 +52,28 @@ function loadImageAsDataUrl(src: string): Promise<LoadedImageInfo | null> {
       try {
         const srcW = img.naturalWidth || img.width;
         const srcH = img.naturalHeight || img.height;
-        // Trim 3% off edges to remove any faint border artifacts from source JPG
-        const trimX = Math.round(srcW * 0.02);
-        const trimY = Math.round(srcH * 0.03);
-        const cropW = Math.max(1, srcW - trimX * 2);
-        const cropH = Math.max(1, srcH - trimY * 2);
+        const maxCanvasW = 2200;
+        const scale = srcW > maxCanvasW ? maxCanvasW / srcW : 1;
+        const w = Math.max(1, Math.round(srcW * scale));
+        const h = Math.max(1, Math.round(srcH * scale));
 
         const canvas = document.createElement('canvas');
-        canvas.width = cropW;
-        canvas.height = cropH;
+        canvas.width = w;
+        canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           resolve(null);
           return;
         }
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.drawImage(img, trimX, trimY, cropW, cropH, 0, 0, cropW, cropH);
+        ctx.fillRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
         resolve({
           dataUrl: canvas.toDataURL('image/jpeg', 0.94),
-          width: canvas.width,
-          height: canvas.height,
+          width: w,
+          height: h,
         });
       } catch {
         resolve(null);
@@ -102,75 +105,53 @@ export async function generateGuestReceiptPdf(data: GuestReceiptData): Promise<v
   const marginX = 18;
   const contentWidth = pageWidth - marginX * 2;
 
-  // Load SS Homestay logo for top header
-  const logoInfo = await loadImageAsDataUrl(RECEIPT_LOGO_PATH);
+  // Load official A4 header banner
+  const headerInfo = await loadImageAsDataUrl(RECEIPT_HEADER_IMAGE_PATH);
 
-  // --- Colored Top Header Box (Petak Berwarna Ungu Rasmi) ---
-  const headerTopY = 12;
-  const headerBoxH = 52;
+  // --- Official A4 Receipt Header Banner (Exact Aspect Ratio, Full Content Width) ---
+  const headerTopY = 10;
+  let cursorY = headerTopY;
 
-  // Main royal purple colored box
-  doc.setFillColor(107, 33, 168); // purple-800 (#6b21a8)
-  doc.setDrawColor(88, 28, 135); // purple-900 border
-  doc.setLineWidth(0.5);
-  doc.roundedRect(marginX, headerTopY, contentWidth, headerBoxH, 3.5, 3.5, 'FD');
-
-  // Subtle decorative bottom accent bar inside colored box
-  doc.setFillColor(147, 51, 234); // purple-600
-  doc.rect(marginX + 12, headerTopY + headerBoxH - 2.2, contentWidth - 24, 1.2, 'F');
-
-  let innerY = headerTopY + 5;
-
-  // Crisp white rounded badge behind logo so logo stands out cleanly on colored box
-  if (logoInfo && logoInfo.width > 0 && logoInfo.height > 0) {
-    const maxLogoH = 22;
-    const maxLogoW = 26;
-    const ratio = logoInfo.width / logoInfo.height;
-    let drawH = maxLogoH;
-    let drawW = drawH * ratio;
-    if (drawW > maxLogoW) {
-      drawW = maxLogoW;
-      drawH = drawW / ratio;
+  if (headerInfo && headerInfo.width > 0 && headerInfo.height > 0) {
+    const aspectRatio = headerInfo.width / headerInfo.height;
+    const maxHeaderH = 68;
+    let drawW = contentWidth;
+    let drawH = drawW / aspectRatio;
+    if (drawH > maxHeaderH) {
+      drawH = maxHeaderH;
+      drawW = drawH * aspectRatio;
     }
-    const padX = 3;
-    const padY = 2;
-    const badgeW = drawW + padX * 2;
-    const badgeH = drawH + padY * 2;
-    const badgeX = (pageWidth - badgeW) / 2;
+    const drawX = marginX + (contentWidth - drawW) / 2;
 
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(233, 213, 255);
-    doc.setLineWidth(0.35);
-    doc.roundedRect(badgeX, innerY, badgeW, badgeH, 2.5, 2.5, 'FD');
-
-    doc.addImage(logoInfo.dataUrl, 'JPEG', badgeX + padX, innerY + padY, drawW, drawH);
-    innerY += badgeH + 5.5;
+    doc.addImage(headerInfo.dataUrl, 'JPEG', drawX, headerTopY, drawW, drawH);
+    cursorY = headerTopY + drawH + 10;
   } else {
-    innerY += 12;
+    // Fallback solid purple box if image fails to load
+    const headerBoxH = 34;
+    doc.setFillColor(107, 33, 168);
+    doc.setDrawColor(88, 28, 135);
+    doc.setLineWidth(0.5);
+    doc.roundedRect(marginX, headerTopY, contentWidth, headerBoxH, 3.5, 3.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.setTextColor(255, 255, 255);
+    doc.text('SS HOMESTAY & ROOMSTAY', pageWidth / 2, headerTopY + 13, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.8);
+    doc.setTextColor(243, 232, 255);
+    doc.text(CONTACT_INFO.address, pageWidth / 2, headerTopY + 20, { align: 'center' });
+
+    doc.setTextColor(233, 213, 255);
+    doc.text(
+      `Tel: ${CONTACT_INFO.phoneDisplay} / 016-986 3776  ·  Kota Bharu, Kelantan`,
+      pageWidth / 2,
+      headerTopY + 26,
+      { align: 'center' }
+    );
+    cursorY = headerTopY + headerBoxH + 11;
   }
-
-  // White Brand Title inside colored box
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
-  doc.setTextColor(255, 255, 255);
-  doc.text('SS HOMESTAY & ROOMSTAY', pageWidth / 2, innerY, { align: 'center' });
-  innerY += 5.2;
-
-  // Soft white address & phone inside colored box
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.8);
-  doc.setTextColor(243, 232, 255); // purple-100
-  doc.text(CONTACT_INFO.address, pageWidth / 2, innerY, { align: 'center' });
-  innerY += 4.4;
-  doc.setTextColor(233, 213, 255); // purple-200
-  doc.text(
-    `Tel: ${CONTACT_INFO.phoneDisplay} / 016-986 3776  ·  Kota Bharu, Kelantan`,
-    pageWidth / 2,
-    innerY,
-    { align: 'center' }
-  );
-
-  let cursorY = headerTopY + headerBoxH + 11;
 
   // Receipt Title Strip (soft purple tint matching header box)
   doc.setFillColor(250, 245, 255); // purple-50

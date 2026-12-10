@@ -40,7 +40,8 @@ import {
 } from './utils/sheetParser';
 import { getActiveScriptUrl } from './utils/sheetApi';
 import { formatDisplayPhone } from './utils/whatsapp';
-import posterSsHomestay from './assets/images/poster_utama_ss_homestay_1796704676753.jpg';
+
+const posterSsHomestay = '/assets/aistudio/HS_RS_1_9b2c21ad.jpg';
 
 interface FeedbackEntry {
   id: string;
@@ -147,6 +148,12 @@ export function App() {
   useEffect(() => {
     loadCalendarData(false);
   }, [loadCalendarData]);
+
+  useEffect(() => {
+    if (activeTab === 'admin') {
+      loadCalendarData(false);
+    }
+  }, [activeTab, loadCalendarData]);
 
   const handleSubmitRating = (e: React.FormEvent) => {
     e.preventDefault();
@@ -439,7 +446,8 @@ export function App() {
                   <img
                     src={posterSsHomestay}
                     alt="Poster Promosi SS Homestay & Roomstay — Kampung Padang Enggang, Kota Bharu, Kelantan"
-                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
                     className="block w-full h-auto object-contain"
                   />
                 </button>
@@ -458,6 +466,9 @@ export function App() {
               savedOwnerPhone={savedOwnerPhone}
               prefilledCheckIn={prefilledCheckIn}
               bookings={bookings}
+              sheetTab={sheetMeta?.tab}
+              enablePendingQueue
+              onBookingSubmitted={() => loadCalendarData(true)}
             />
 
             {/* Penilaian Tetamu */}

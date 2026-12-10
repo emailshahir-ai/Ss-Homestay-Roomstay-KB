@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Ban, MessageCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Ban, CheckCircle2, Clock, Loader2, MessageCircle } from 'lucide-react';
 import {
   buildGuestBookingMessage,
   buildWhatsAppUrl,
@@ -11,11 +11,27 @@ import {
   findOverlappingBookings,
   getBookingUnitRaw,
 } from '../utils/bookingOverlap';
+import { appendPendingBooking } from '../utils/sheetApi';
+import { formatRM } from '../utils/sheetParser';
 
 interface WhatsAppBookingFormProps {
   savedOwnerPhone: string;
   prefilledCheckIn?: string | null;
   bookings?: BookingRecord[];
+  sheetTab?: string;
+  enablePendingQueue?: boolean;
+  onBookingSubmitted?: () => Promise<unknown> | void;
+}
+
+interface SubmittedPendingSummary {
+  nama: string;
+  telefon: string;
+  unitLabel: string;
+  tarikhMasuk: string;
+  tarikhKeluar: string;
+  nights: number;
+  estimatedTotal: number;
+  waUrl: string;
 }
 
 const UNIT_OPTIONS: { id: string; label: string; rate: number; code: BookingUnitCode }[] = [
@@ -51,6 +67,9 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
   savedOwnerPhone,
   prefilledCheckIn,
   bookings = [],
+  sheetTab,
+  enablePendingQueue = true,
+  onBookingSubmitted,
 }) => {
   const [nama, setNama] = useState('');
   const [telefon, setTelefon] = useState('');
@@ -60,6 +79,9 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
   const [bilTetamu, setBilTetamu] = useState('');
   const [catatan, setCatatan] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedSummary, setSubmittedSummary] = useState<SubmittedPendingSummary | null>(null);
+  const lastSubmittedKeyRef = useRef<string>('');
 
   useEffect(() => {
     if (prefilledCheckIn) {
@@ -68,6 +90,10 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
       setFormError(null);
     }
   }, [prefilledCheckIn]);
+
+  useEffect(() => {
+    lastSubmittedKeyRef.current = '';
+  }, [nama, telefon, unit, tarikhMasuk, tarikhKeluar]);
 
   const nights = useMemo(() => {
     if (!tarikhMasuk || !tarikhKeluar) return 0;
@@ -129,23 +155,96 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
     setFormError(null);
   };
 
-  const handleClickSubmit = (e: React.MouseEvent<HTMLAnchorElement>) => {
+  const validateForm = (): boolean => {
     if (hasOverlap) {
-      e.preventDefault();
-      setFormError('Tarikh yang dipilih telah ditempah dan bertindan. Sila pilih tarikh atau unit lain.');
-      return;
+      setFormError(
+        'Tarikh yang dipilih telah ditempah dan bertindan. Sila pilih tarikh atau unit lain.'
+      );
+      return false;
     }
     if (!nama.trim() || nama.trim().length < 2) {
-      e.preventDefault();
       setFormError('Sila masukkan nama penuh anda terlebih dahulu.');
-      return;
+      return false;
     }
     if (!tarikhMasuk || !tarikhKeluar || nights <= 0) {
-      e.preventDefault();
       setFormError('Tarikh keluar mestilah selepas tarikh masuk.');
-      return;
+      return false;
     }
     setFormError(null);
+    return true;
+  };
+
+  const recordPendingBooking = async (resetInputsAfter: boolean): Promise<boolean> => {
+    if (!enablePendingQueue) return true;
+    const dedupKey = `${nama.trim().toLowerCase()}|${telefon.trim()}|${selectedUnitObj.code}|${tarikhMasuk}|${tarikhKeluar}`;
+    if (submitting || lastSubmittedKeyRef.current === dedupKey) {
+      return true;
+    }
+
+    setSubmitting(true);
+    setFormError(null);
+    const snapshotSummary: SubmittedPendingSummary = {
+      nama: nama.trim(),
+      telefon: telefon.trim(),
+      unitLabel: selectedUnitObj.label,
+      tarikhMasuk,
+      tarikhKeluar,
+      nights,
+      estimatedTotal,
+      waUrl,
+    };
+
+    try {
+      const result = await appendPendingBooking({
+        tab: sheetTab || 'Form Responses 1',
+        nama: snapshotSummary.nama,
+        noTelefon: snapshotSummary.telefon,
+        tarikhMasukIso: snapshotSummary.tarikhMasuk,
+        tarikhKeluarIso: snapshotSummary.tarikhKeluar,
+        pilihanCode: selectedUnitObj.code,
+        anggaranJumlah: snapshotSummary.estimatedTotal,
+        bilTetamu,
+        catatan,
+      });
+
+      if (!result.ok) {
+        setFormError(
+          result.error ||
+            'Gagal merekodkan tempahan. Sila cuba semula atau hubungi kami melalui WhatsApp.'
+        );
+        return false;
+      }
+
+      lastSubmittedKeyRef.current = dedupKey;
+      setSubmittedSummary(snapshotSummary);
+      if (resetInputsAfter) {
+        setNama('');
+        setTelefon('');
+        setBilTetamu('');
+        setCatatan('');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await onBookingSubmitted?.();
+      return true;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmitPendingForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!validateForm()) return;
+    await recordPendingBooking(true);
+  };
+
+  const handleClickWhatsAppLink = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!validateForm()) {
+      e.preventDefault();
+      return;
+    }
+    if (enablePendingQueue) {
+      void recordPendingBooking(true);
+    }
   };
 
   const displayOwnerPhone = formatDisplayPhone(savedOwnerPhone) || '016-986 7367';
@@ -161,8 +260,25 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
             Borang Tempahan WhatsApp
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Isi butiran penginapan di bawah dan hantar tempahan terus ke WhatsApp{' '}
-            <span className="font-mono-num font-semibold text-slate-900">{displayOwnerPhone}</span>.
+            {enablePendingQueue ? (
+              <>
+                Isi butiran penginapan di bawah dan klik <strong>Hantar ke WhatsApp</strong>. Data
+                tempahan akan direkodkan untuk pengesahan Admin terlebih dahulu sebelum disenaraikan
+                dalam kalendar, serta terus dihantar ke WhatsApp{' '}
+                <span className="font-mono-num font-semibold text-slate-900">
+                  {displayOwnerPhone}
+                </span>
+                .
+              </>
+            ) : (
+              <>
+                Isi butiran penginapan di bawah dan hantar tempahan terus ke WhatsApp{' '}
+                <span className="font-mono-num font-semibold text-slate-900">
+                  {displayOwnerPhone}
+                </span>
+                .
+              </>
+            )}
           </p>
         </div>
 
@@ -224,7 +340,67 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
         </div>
       </div>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Pending Confirmation Success Banner */}
+      {submittedSummary && (
+        <div
+          role="status"
+          className="mt-5 rounded-xl border border-amber-300 bg-amber-50/80 p-4 sm:p-5"
+        >
+          <div className="flex items-start gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800 border border-amber-200">
+              <Clock className="h-5 w-5" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-bold text-slate-900">
+                  Permohonan Tempahan Dihantar — Menunggu Pengesahan Admin
+                </p>
+              </div>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                Tempahan untuk <strong>{submittedSummary.nama}</strong> ({submittedSummary.unitLabel})
+                pada{' '}
+                <strong className="font-mono-num">
+                  {formatIsoDisplay(submittedSummary.tarikhMasuk)} →{' '}
+                  {formatIsoDisplay(submittedSummary.tarikhKeluar)}
+                </strong>{' '}
+                ({submittedSummary.nights} malam · Anggaran{' '}
+                <strong className="font-mono-num">
+                  {formatRM(submittedSummary.estimatedTotal)}
+                </strong>
+                ) telah direkodkan. Tarikh ini <strong>belum tersenarai dalam kalendar</strong>{' '}
+                sehingga pihak Admin membuat pengesahan.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {submittedSummary.waUrl && (
+                  <a
+                    href={submittedSummary.waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    <span>Maklumkan Admin di WhatsApp ({displayOwnerPhone})</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmittedSummary(null);
+                    lastSubmittedKeyRef.current = '';
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-50 transition-colors"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <span>Buat Tempahan Lain</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmitPendingForm}>
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label htmlFor="wa-nama" className="block text-xs font-semibold text-slate-700">
             Nama Penuh <span className="text-rose-600">*</span>
@@ -396,14 +572,27 @@ export const WhatsAppBookingForm: React.FC<WhatsAppBookingFormProps> = ({
             href={isValid && waUrl ? waUrl : '#borang-whatsapp-tempahan'}
             target={isValid && waUrl ? '_blank' : undefined}
             rel={isValid && waUrl ? 'noopener noreferrer' : undefined}
-            onClick={handleClickSubmit}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0"
+            onClick={handleClickWhatsAppLink}
+            aria-disabled={submitting}
+            className={`inline-flex items-center justify-center gap-2 rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 whitespace-nowrap shrink-0 ${
+              submitting ? 'opacity-70 pointer-events-none' : ''
+            }`}
           >
-            <MessageCircle className="h-4 w-4" />
-            <span>Hantar Tempahan ke WhatsApp</span>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Menyimpan &amp; Membuka WhatsApp...</span>
+              </>
+            ) : (
+              <>
+                <MessageCircle className="h-4 w-4" />
+                <span>Hantar ke WhatsApp</span>
+              </>
+            )}
           </a>
         )}
       </div>
+      </form>
     </section>
   );
 };

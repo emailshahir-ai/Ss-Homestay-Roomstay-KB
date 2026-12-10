@@ -1,4 +1,5 @@
 import { SCRIPT_URL } from '../data/homestayData';
+import { formatPendingPerkara } from './sheetParser';
 
 const CUSTOM_SCRIPT_URL_STORAGE_KEY = 'ss_homestay_custom_script_url_v1';
 
@@ -60,6 +61,31 @@ export function isoToSheetSlashDate(iso: string): string {
   return `${parts[1]}/${parts[2]}/${parts[0]}`;
 }
 
+export function formatNowSheetTimestamp(): string {
+  const d = new Date();
+  return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()} ${d.getHours()}:${String(
+    d.getMinutes()
+  ).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+export interface PendingBookingInput {
+  tab?: string;
+  nama: string;
+  noTelefon: string;
+  tarikhMasukIso: string;
+  tarikhKeluarIso: string;
+  pilihanCode: string;
+  anggaranJumlah: number;
+  bilTetamu?: string;
+  catatan?: string;
+}
+
+export interface PendingBookingResult {
+  ok: boolean;
+  appendedRow?: number;
+  error?: string;
+}
+
 export interface SheetRowMutationInput {
   rowNumber: number;
   tab?: string;
@@ -95,6 +121,116 @@ function parseJsonSafe(text: string): Record<string, unknown> | null {
     return null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Submit a new guest booking request as PENDING ADMIN CONFIRMATION.
+ * It is saved into Google Sheet with the [MENUNGGU PENGESAHAN] prefix in PERKARA
+ * so it does NOT appear in the public calendar until Admin explicitly confirms it.
+ */
+export async function appendPendingBooking(
+  input: PendingBookingInput
+): Promise<PendingBookingResult> {
+  const timestampStr = formatNowSheetTimestamp();
+  const masukSlash = isoToSheetSlashDate(input.tarikhMasukIso);
+  const keluarSlash = isoToSheetSlashDate(input.tarikhKeluarIso);
+  const cleanNama = input.nama.trim();
+  const cleanTel = input.noTelefon.trim();
+  const cleanCode = input.pilihanCode.trim();
+  const jumlahVal: number | '' =
+    Number.isFinite(input.anggaranJumlah) && input.anggaranJumlah > 0
+      ? Math.round(input.anggaranJumlah * 100) / 100
+      : '';
+
+  const noteParts: string[] = ['Tempahan Web'];
+  if (input.bilTetamu?.trim()) {
+    noteParts.push(`${input.bilTetamu.trim()} tetamu`);
+  }
+  if (input.catatan?.trim()) {
+    noteParts.push(input.catatan.trim());
+  }
+  const perkaraWithPending = formatPendingPerkara(noteParts.join(' · '));
+
+  const rowArray: (string | number)[] = [
+    timestampStr,
+    cleanNama,
+    cleanTel,
+    masukSlash,
+    keluarSlash,
+    cleanCode,
+    jumlahVal,
+    perkaraWithPending,
+    '',
+  ];
+
+  const payload = {
+    action: 'append',
+    tab: input.tab || 'Form Responses 1',
+    row: rowArray,
+    values: [rowArray],
+    Timestamp: timestampStr,
+    NAMA: cleanNama,
+    'NO. TELEFON': cleanTel,
+    'TARIKH MASUK': masukSlash,
+    'TARIKH KELUAR': keluarSlash,
+    'PILIHAN MENGINAP': cleanCode,
+    JUMLAH: jumlahVal,
+    PERKARA: perkaraWithPending,
+    'WANG KELUAR': '',
+    nama: cleanNama,
+    telefon: cleanTel,
+    masuk: masukSlash,
+    keluar: keluarSlash,
+    pilihan: cleanCode,
+    jumlah: jumlahVal,
+    perkara: perkaraWithPending,
+    wangKeluar: '',
+  };
+
+  try {
+    const res = await fetch(getActiveScriptUrl(), {
+      method: 'POST',
+      redirect: 'follow',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const rawText = await res.text();
+    const json = parseJsonSafe(rawText);
+
+    if (json) {
+      if (json.ok === false) {
+        return {
+          ok: false,
+          error: String(json.error || 'Gagal merekodkan tempahan ke pelayan.'),
+        };
+      }
+      return {
+        ok: true,
+        appendedRow:
+          typeof json.appendedRow === 'number' ? json.appendedRow : undefined,
+      };
+    }
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: `Ralat pelayan (${res.status}). Sila cuba semula.`,
+      };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    console.error('Ralat appendPendingBooking:', err);
+    return {
+      ok: false,
+      error:
+        'Gagal berhubung dengan pelayan tempahan. Sila semak sambungan internet dan cuba semula.',
+    };
   }
 }
 

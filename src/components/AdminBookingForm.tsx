@@ -1,14 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowRight,
   Ban,
   CheckCircle2,
+  Clock,
   Loader2,
   MessageCircle,
   RotateCcw,
   Save,
 } from 'lucide-react';
-import { FinancialRecord, SheetMeta, formatRM } from '../utils/sheetParser';
+import {
+  FinancialRecord,
+  SheetMeta,
+  formatPendingPerkara,
+  formatRM,
+} from '../utils/sheetParser';
 import { getActiveScriptUrl } from '../utils/sheetApi';
 import { BookingRecord } from './BookingCalendar';
 import {
@@ -23,6 +30,7 @@ interface AdminBookingFormProps {
   bookings: BookingRecord[];
   sheetMeta: SheetMeta | null;
   onRefresh: () => Promise<FinancialRecord[] | null> | void;
+  onGoToBookingList?: () => void;
 }
 
 interface UnitOption {
@@ -101,12 +109,14 @@ interface SavedConfirmation {
   tarikhKeluar: string;
   jumlah: number;
   verified: boolean;
+  isPending: boolean;
 }
 
 export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
   bookings,
   sheetMeta,
   onRefresh,
+  onGoToBookingList,
 }) => {
   const [selectedCode, setSelectedCode] = useState<'H' | 'R' | 'H+R'>('H');
   const [nama, setNama] = useState('');
@@ -117,6 +127,7 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
   const [rujukanBayaran, setRujukanBayaran] = useState('');
   const [diskaunInput, setDiskaunInput] = useState('');
   const [manualJumlah, setManualJumlah] = useState<string | null>(null);
+  const [statusPengesahan, setStatusPengesahan] = useState<'menunggu' | 'disahkan'>('menunggu');
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -236,7 +247,9 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
     if (negeri) noteParts.push(negeri);
     if (diskaunNum > 0) noteParts.push(`Diskaun ${formatRM(diskaunNum)}`);
     if (rujukanBayaran.trim()) noteParts.push(`Ruj: ${rujukanBayaran.trim()}`);
-    const perkaraNote = noteParts.join(' · ');
+    const basePerkara = noteParts.join(' · ');
+    const isPendingSubmission = statusPengesahan === 'menunggu';
+    const perkaraNote = isPendingSubmission ? formatPendingPerkara(basePerkara) : basePerkara;
 
     // Exact 9-column row matching Google Sheet header:
     // ["Timestamp","NAMA","NO. TELEFON","TARIKH MASUK","TARIKH KELUAR","PILIHAN MENGINAP","JUMLAH","PERKARA","WANG KELUAR"]
@@ -277,8 +290,11 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
     };
 
     const verifyBookingSaved = async (): Promise<boolean> => {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 900));
       const refreshed = await onRefresh();
+      if (isPendingSubmission) {
+        return true;
+      }
       if (!Array.isArray(refreshed)) return false;
       return refreshed.some(
         (r) =>
@@ -323,12 +339,13 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
         tarikhKeluar,
         jumlah: effectiveJumlah,
         verified,
+        isPending: isPendingSubmission,
       });
       handleResetForm();
     } catch (err) {
       console.error('Ralat POST tempahan, menyemak Google Sheet:', err);
       const verifiedDespiteErr = await verifyBookingSaved();
-      if (verifiedDespiteErr) {
+      if (!isPendingSubmission && verifiedDespiteErr) {
         setSavedConfirmation({
           nama: cleanNama,
           noTelefon: cleanTel,
@@ -337,6 +354,7 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
           tarikhKeluar,
           jumlah: effectiveJumlah,
           verified: true,
+          isPending: false,
         });
         handleResetForm();
       } else {
@@ -376,16 +394,36 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
 
       {/* Post-Save Confirmation Banner with Direct WhatsApp Slip */}
       {savedConfirmation && (
-        <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+        <div
+          className={`mt-5 rounded-xl border p-4 ${
+            savedConfirmation.isPending
+              ? 'border-amber-300 bg-amber-50/80'
+              : 'border-emerald-200 bg-emerald-50/70'
+          }`}
+        >
           <div className="flex items-start gap-3">
-            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
+            {savedConfirmation.isPending ? (
+              <Clock className="h-5 w-5 shrink-0 text-amber-700 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700 mt-0.5" />
+            )}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-bold text-emerald-900">
-                {savedConfirmation.verified
+              <p
+                className={`text-sm font-bold ${
+                  savedConfirmation.isPending ? 'text-amber-950' : 'text-emerald-900'
+                }`}
+              >
+                {savedConfirmation.isPending
+                  ? 'Tempahan Direkodkan — Menunggu Pengesahan Admin'
+                  : savedConfirmation.verified
                   ? 'Tempahan Disahkan Tersimpan dalam Google Sheet!'
                   : 'Tempahan Telah Dihantar ke Google Sheet!'}
               </p>
-              <p className="mt-1 text-xs text-emerald-800">
+              <p
+                className={`mt-1 text-xs ${
+                  savedConfirmation.isPending ? 'text-amber-900' : 'text-emerald-800'
+                }`}
+              >
                 <strong>{savedConfirmation.nama}</strong> · {savedConfirmation.unitLabel} ·{' '}
                 <span className="font-mono-num">
                   {isoToDisplay(savedConfirmation.tarikhMasuk)} →{' '}
@@ -393,12 +431,29 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
                 </span>{' '}
                 · <strong className="font-mono-num">{formatRM(savedConfirmation.jumlah)}</strong>
               </p>
-              <p className="mt-0.5 text-[11px] text-emerald-700">
-                Kalendar Kekosongan dan Analisis Kewangan (Wang Masuk) telah dikemaskini secara automatik.
+              <p
+                className={`mt-0.5 text-[11px] ${
+                  savedConfirmation.isPending ? 'text-amber-800' : 'text-emerald-700'
+                }`}
+              >
+                {savedConfirmation.isPending
+                  ? 'Tempahan ini belum tersenarai dalam Kalendar Kekosongan. Klik butang di bawah untuk menyemak dan mengesahkannya di Senarai Tempahan.'
+                  : 'Kalendar Kekosongan dan Analisis Kewangan (Wang Masuk) telah dikemaskini secara automatik.'}
               </p>
 
-              {savedWaUrl && (
-                <div className="mt-3">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {savedConfirmation.isPending && onGoToBookingList && (
+                  <button
+                    type="button"
+                    onClick={onGoToBookingList}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-amber-800 transition-colors"
+                  >
+                    <span>Semak &amp; Sahkan di Senarai Tempahan</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
+                {savedWaUrl && (
                   <a
                     href={savedWaUrl}
                     target="_blank"
@@ -410,8 +465,8 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
                       Hantar Slip WhatsApp ke {formatDisplayPhone(savedConfirmation.noTelefon)}
                     </span>
                   </a>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -688,6 +743,50 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
           </div>
         </div>
 
+        {/* Status Pengesahan Kalendar */}
+        <div>
+          <span className="block text-xs font-semibold text-slate-700 mb-2">
+            Status Pengesahan Kalendar
+          </span>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setStatusPengesahan('menunggu')}
+              className={`rounded-xl border p-3.5 text-left transition-colors ${
+                statusPengesahan === 'menunggu'
+                  ? 'border-amber-500 bg-amber-50/70 ring-1 ring-amber-500'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>Menunggu Pengesahan</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Belum tersenarai dalam kalendar. Admin sahkan dahulu di Senarai Tempahan.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStatusPengesahan('disahkan')}
+              className={`rounded-xl border p-3.5 text-left transition-colors ${
+                statusPengesahan === 'disahkan'
+                  ? 'border-emerald-700 bg-emerald-50/60 ring-1 ring-emerald-700'
+                  : 'border-slate-200 bg-white hover:bg-slate-50'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                <span>Disahkan Terus</span>
+              </div>
+              <p className="mt-1 text-[11px] text-slate-600">
+                Terus disahkan dan dipaparkan dalam Kalendar Kekosongan.
+              </p>
+            </button>
+          </div>
+        </div>
+
         {errorMsg && (
           <div
             role="alert"
@@ -714,6 +813,8 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
             className={`inline-flex items-center justify-center gap-2 rounded-lg px-6 py-2.5 text-sm font-semibold transition-colors ${
               hasOverlap
                 ? 'cursor-not-allowed bg-rose-100 text-rose-700 border border-rose-300'
+                : statusPengesahan === 'menunggu'
+                ? 'bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60'
                 : 'bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-60'
             }`}
           >
@@ -727,10 +828,15 @@ export const AdminBookingForm: React.FC<AdminBookingFormProps> = ({
                 <Ban className="h-4 w-4" />
                 <span>Tarikh Telah Ditempah — Tidak Boleh Disimpan</span>
               </>
+            ) : statusPengesahan === 'menunggu' ? (
+              <>
+                <Clock className="h-4 w-4" />
+                <span>Simpan (Menunggu Pengesahan)</span>
+              </>
             ) : (
               <>
                 <Save className="h-4 w-4" />
-                <span>Simpan Tempahan ke Google Sheet</span>
+                <span>Simpan &amp; Sahkan ke Kalendar</span>
               </>
             )}
           </button>
